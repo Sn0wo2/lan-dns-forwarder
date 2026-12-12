@@ -1,0 +1,54 @@
+# Every listener serves UDP and TCP on `bind` and sends its own static `ecs` upstream.
+# Any ECS option sent by a client is discarded. There is no client ACL: bind to a LAN or
+# loopback address, never to a WAN address.
+log_level = "info"
+# ca_file = "/etc/ssl/extra-roots.pem" # extra trusted roots, added to the built-in webpki roots
+
+# DoH defaults to route = "socks5". For direct DoH set route = "direct" and omit socks5.
+# `address` is pinned: `server_name` is never resolved, it is only used for SNI and certificate checks.
+[primary]
+kind = "doh"
+address = "8.8.8.8:443"
+server_name = "dns.google"
+path = "/dns-query"
+socks5 = "127.0.0.1:7891"
+
+# DoT defaults to route = "direct". For proxied DoT set route = "socks5" and supply socks5.
+[backup]
+kind = "dot"
+address = "223.5.5.5:853"
+server_name = "dns.alidns.com"
+
+# Each listener probes the primary over its configured route and fails over on its own.
+# It leaves the primary after `fail_threshold` consecutive failed probes and returns after
+# `success_threshold` consecutive successful ones. `timeout_ms` bounds the probe exchange only,
+# connecting is bounded by `limits.connect_timeout_ms`.
+[health]
+qname = "www.gstatic.com."
+interval_ms = 5000
+timeout_ms = 3000
+fail_threshold = 3
+success_threshold = 5
+
+# UDP queries over `udp_inflight` are dropped and TCP connections over `tcp_connections` are closed.
+# A TCP connection is read only while fewer than `tcp_pipeline` of its queries are in flight.
+# A failed query is answered with SERVFAIL and is never retried on the backup.
+[limits]
+udp_inflight = 256
+udp_payload = 1232
+tcp_connections = 64
+tcp_pipeline = 8
+tcp_idle_ms = 10000
+connect_timeout_ms = 3000
+query_timeout_ms = 3000
+
+# [listener.primary] and [listener.backup] replace the corresponding global table for this listener.
+[[listener]]
+name = "l22"
+bind = "127.0.0.1:5322"
+ecs = "183.248.6.0/24"
+
+[[listener]]
+name = "l23"
+bind = "127.0.0.1:5323"
+ecs = "123.156.124.0/24"
